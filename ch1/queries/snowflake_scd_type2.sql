@@ -205,7 +205,7 @@ VALUES
 -- Step 1: a new customer arrives
 
 INSERT INTO stg.customer
-VALUES ('CUS-12345', 'Alex Martin', '1985-09-14', 'New York', '11201',
+VALUES ('CUS-12345', 'Alex Martin', '1985-09-14', 'London', '11201',
         'alex.martin@example.com', '+1 555-016-4720', '30K-60K', 'Employed',
         'Low', 'Retail', 'Verified', '2024-06-03 09:30:00');
 
@@ -217,21 +217,21 @@ ORDER BY start_time;
 -- AWAIT makes the command return only when the run has finished
 EXECUTE TASK edw.load_dim_customer AWAIT;
 
--- Expected: one current version, in New York
+-- Expected: one current version, in London
 SELECT customer_sk, customer_id, home_city, effective_date, expiry_date, is_current
 FROM edw.dim_customer
 WHERE customer_id = 'CUS-12345'
 ORDER BY effective_date;
 
--- Step 2: the customer moves to Los Angeles
+-- Step 2: the customer moves to Paris
 
 UPDATE stg.customer
-SET home_city        = 'Los Angeles',
+SET home_city        = 'Paris',
     home_postal_code = '90012',
     last_updated_at  = '2026-03-16 14:05:00'
 WHERE customer_id = 'CUS-12345';
 
--- Expected: two rows. U closes the New York version, I creates the Los Angeles version
+-- Expected: two rows. U closes the London version, I creates the Paris version
 SELECT customer_id, home_city, start_time, end_time, is_current, dml_type
 FROM stg.customer_change_data
 ORDER BY start_time;
@@ -239,7 +239,7 @@ ORDER BY start_time;
 -- AWAIT makes the command return only when the run has finished
 EXECUTE TASK edw.load_dim_customer AWAIT;
 
--- Expected: New York closed on 2026-03-16 14:05:00, Los Angeles current
+-- Expected: London closed on 2026-03-16 14:05:00, Paris current
 SELECT customer_sk, customer_id, home_city, effective_date, expiry_date, is_current
 FROM edw.dim_customer
 WHERE customer_id = 'CUS-12345'
