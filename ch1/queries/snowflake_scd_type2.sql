@@ -1,3 +1,27 @@
+-- SCD Type 2 on Snowflake: stream + view + task
+-- Run the three parts in order. Part 3 is a small example with expected results.
+
+-------------------------------------------------------------------------------
+-- Part 1: Setup
+-------------------------------------------------------------------------------
+
+CREATE DATABASE IF NOT EXISTS practical_data_modeling_ch1;
+USE DATABASE practical_data_modeling_ch1;
+CREATE SCHEMA IF NOT EXISTS stg;
+CREATE SCHEMA IF NOT EXISTS edw;
+
+CREATE WAREHOUSE IF NOT EXISTS practical_data_modeling_wh
+    WAREHOUSE_SIZE = 'XSMALL'
+    AUTO_SUSPEND = 60
+    INITIALLY_SUSPENDED = TRUE;
+USE WAREHOUSE practical_data_modeling_wh;
+
+
+
+-------------------------------------------------------------------------------
+-- Part 2: Tables, stream, view, and task
+-------------------------------------------------------------------------------
+
 -- Staging table
 
 CREATE OR REPLACE TABLE stg.customer (
@@ -89,30 +113,37 @@ FROM (
            CASE WHEN end_time_raw IS NULL THEN TRUE ELSE FALSE END AS is_current,
            dml_type
     FROM (
-        SELECT customer_id, full_name, date_of_birth, home_city, home_postal_code,
-               email_address, phone_number, income_band, employment_status,
-               credit_risk_rating, customer_segment, kyc_status,
-               last_updated_at, 'I' AS dml_type
-        FROM stg.customer_changes
-        WHERE METADATA$ACTION = 'INSERT' AND METADATA$ISUPDATE = 'TRUE'
+        -- New version of the customer. An update that is not newer than the
+        -- current version is skipped: it would leave no current row.
+        SELECT sc.customer_id, sc.full_name, sc.date_of_birth, sc.home_city, sc.home_postal_code,
+               sc.email_address, sc.phone_number, sc.income_band, sc.employment_status,
+               sc.credit_risk_rating, sc.customer_segment, sc.kyc_status,
+               sc.last_updated_at, 'I' AS dml_type
+        FROM stg.customer_changes sc
+        LEFT JOIN edw.dim_customer dc
+          ON dc.customer_id = sc.customer_id AND dc.is_current = TRUE
+        WHERE sc.METADATA$ACTION = 'INSERT' AND sc.METADATA$ISUPDATE = 'TRUE'
+          AND (dc.customer_id IS NULL OR sc.last_updated_at > dc.effective_date)
 
         UNION
 
-        SELECT customer_id, NULL, NULL, NULL, NULL, NULL, NULL,
+        -- Current version of the same customer, to be closed
+        SELECT dc.customer_id, NULL, NULL, NULL, NULL, NULL, NULL,
                NULL, NULL, NULL, NULL, NULL,
-               effective_date, 'U' AS dml_type
-        FROM edw.dim_customer
-        WHERE customer_id IN (
-            SELECT DISTINCT customer_id FROM stg.customer_changes
-            WHERE METADATA$ACTION = 'INSERT' AND METADATA$ISUPDATE = 'TRUE'
-        )
-        AND is_current = TRUE
+               dc.effective_date, 'U' AS dml_type
+        FROM edw.dim_customer dc
+        INNER JOIN stg.customer_changes sc ON sc.customer_id = dc.customer_id
+        WHERE sc.METADATA$ACTION = 'INSERT' AND sc.METADATA$ISUPDATE = 'TRUE'
+          AND dc.is_current = TRUE
+          AND sc.last_updated_at > dc.effective_date
     )
 )
 
 UNION
 
 -- Closed/offboarded customers: logically expire their current row
+-- The stream doesn't say when the customer left, so expiry_date is the time of the
+-- load (system time), not the time the change happened in the business
 SELECT dc.customer_id, NULL, NULL, NULL, NULL, NULL, NULL,
        NULL, NULL, NULL, NULL, NULL,
        dc.effective_date, CURRENT_TIMESTAMP()::TIMESTAMP_NTZ, FALSE, 'D'
@@ -126,7 +157,7 @@ WHERE sc.METADATA$ACTION = 'DELETE'
 -- Stream task edw.load_dim_customer
 
 CREATE OR REPLACE TASK edw.load_dim_customer
-    WAREHOUSE = transform_wh
+    WAREHOUSE = practical_data_modeling_wh
     SCHEDULE  = '1 minute'
     WHEN system$stream_has_data('stg.customer_changes')
 AS
@@ -158,3 +189,80 @@ VALUES
      cd.email_address, cd.phone_number, cd.income_band, cd.employment_status,
      cd.credit_risk_rating, cd.customer_segment, cd.kyc_status,
      cd.start_time, cd.end_time, cd.is_current);
+
+
+-------------------------------------------------------------------------------
+-- Part 3: Example with one customer
+-- The task is created suspended, so we start each run ourselves. Don't change the
+-- customer again before the run: the stream would return only the net change.
+--
+-- If the dimension doesn't change, check the last run:
+--   SELECT state, error_message
+--   FROM TABLE(INFORMATION_SCHEMA.TASK_HISTORY(TASK_NAME => 'LOAD_DIM_CUSTOMER'))
+--   ORDER BY scheduled_time DESC LIMIT 1;
+-------------------------------------------------------------------------------
+
+-- Step 1: a new customer arrives
+
+INSERT INTO stg.customer
+VALUES ('CUS-12345', 'Alex Martin', '1985-09-14', 'New York', '11201',
+        'alex.martin@example.com', '+1 555-016-4720', '30K-60K', 'Employed',
+        'Low', 'Retail', 'Verified', '2024-06-03 09:30:00');
+
+-- Expected: one row, dml_type = I
+SELECT customer_id, home_city, start_time, end_time, is_current, dml_type
+FROM stg.customer_change_data
+ORDER BY start_time;
+
+-- AWAIT makes the command return only when the run has finished
+EXECUTE TASK edw.load_dim_customer AWAIT;
+
+-- Expected: one current version, in New York
+SELECT customer_sk, customer_id, home_city, effective_date, expiry_date, is_current
+FROM edw.dim_customer
+WHERE customer_id = 'CUS-12345'
+ORDER BY effective_date;
+
+-- Step 2: the customer moves to Los Angeles
+
+UPDATE stg.customer
+SET home_city        = 'Los Angeles',
+    home_postal_code = '90012',
+    last_updated_at  = '2026-03-16 14:05:00'
+WHERE customer_id = 'CUS-12345';
+
+-- Expected: two rows. U closes the New York version, I creates the Los Angeles version
+SELECT customer_id, home_city, start_time, end_time, is_current, dml_type
+FROM stg.customer_change_data
+ORDER BY start_time;
+
+-- AWAIT makes the command return only when the run has finished
+EXECUTE TASK edw.load_dim_customer AWAIT;
+
+-- Expected: New York closed on 2026-03-16 14:05:00, Los Angeles current
+SELECT customer_sk, customer_id, home_city, effective_date, expiry_date, is_current
+FROM edw.dim_customer
+WHERE customer_id = 'CUS-12345'
+ORDER BY effective_date;
+
+-- Step 3: the customer leaves the bank
+
+DELETE FROM stg.customer WHERE customer_id = 'CUS-12345';
+
+-- Expected: one row, dml_type = D
+SELECT customer_id, home_city, start_time, end_time, is_current, dml_type
+FROM stg.customer_change_data
+ORDER BY start_time;
+
+-- AWAIT makes the command return only when the run has finished
+EXECUTE TASK edw.load_dim_customer AWAIT;
+
+-- Expected: two closed versions, no current one
+SELECT customer_sk, customer_id, home_city, effective_date, expiry_date, is_current
+FROM edw.dim_customer
+WHERE customer_id = 'CUS-12345'
+ORDER BY effective_date;
+
+-- Clean up
+-- DROP DATABASE practical_data_modeling_ch1;
+-- DROP WAREHOUSE practical_data_modeling_wh;
