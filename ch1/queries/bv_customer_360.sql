@@ -1,6 +1,11 @@
 
 -- Business Vault view BV_CUSTOMER_360 on Snowflake
 -- Run the four parts in order. Part 4 shows the expected result.
+-- Role: run this script with SYSADMIN. The task needs the EXECUTE TASK privilege,
+-- which SYSADMIN doesn't have by default. Grant it once, as ACCOUNTADMIN:
+--   USE ROLE ACCOUNTADMIN;
+--   GRANT EXECUTE TASK ON ACCOUNT TO ROLE SYSADMIN;
+USE ROLE SYSADMIN;
  
 -------------------------------------------------------------------------------
 -- Part 1: Setup

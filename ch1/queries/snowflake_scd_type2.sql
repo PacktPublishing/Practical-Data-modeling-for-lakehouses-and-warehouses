@@ -1,5 +1,10 @@
 -- SCD Type 2 on Snowflake: stream + view + task
 -- Run the three parts in order. Part 3 is a small example with expected results.
+-- Role: run this script with SYSADMIN. The task needs the EXECUTE TASK privilege,
+-- which SYSADMIN doesn't have by default. Grant it once, as ACCOUNTADMIN:
+--   USE ROLE ACCOUNTADMIN;
+--   GRANT EXECUTE TASK ON ACCOUNT TO ROLE SYSADMIN;
+USE ROLE SYSADMIN;
 
 -------------------------------------------------------------------------------
 -- Part 1: Setup

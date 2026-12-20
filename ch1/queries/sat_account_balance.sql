@@ -1,6 +1,9 @@
 
 -- SAT_ACCOUNT_BALANCE on Snowflake: staging table + stream + task
 -- Run the three parts in order. Part 3 is a small example with expected results.
+-- Role: run this script with SYSADMIN. It has no task, so it doesn't need
+-- the EXECUTE TASK grant described in Technical requirements.
+USE ROLE SYSADMIN;
  
 -------------------------------------------------------------------------------
 -- Part 1: Setup
