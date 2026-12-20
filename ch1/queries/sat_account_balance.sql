@@ -65,7 +65,7 @@ CREATE OR REPLACE STREAM staging.account_balance_stream
 -- and loads new rows into SAT_ACCOUNT_BALANCE.
 
 CREATE OR REPLACE TASK raw_vault.load_sat_account_balance
-    WAREHOUSE = FINTECH_DV_MEDIUM        -- upgraded from XS three months ago
+    WAREHOUSE = practical_data_modeling_wh
     SCHEDULE  = '1 MINUTE'
 WHEN
     SYSTEM$STREAM_HAS_DATA('staging.account_balance_stream')
