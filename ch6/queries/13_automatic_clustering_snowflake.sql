@@ -1,3 +1,5 @@
+-- Credits of Automatic Clustering over the last 30 days. Dialect: Snowflake SQL.
+-- To run it on your own account, replace the database and the schema.
 SELECT table_name,
        ROUND(SUM(credits_used), 1)               AS credits_30d,
        ROUND(SUM(num_rows_reclustered) / 1e9, 1) AS billion_rows_reclustered

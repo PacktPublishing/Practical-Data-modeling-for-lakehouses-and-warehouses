@@ -1,3 +1,5 @@
+{# The bounded merge of fact_transaction. A dbt model for Snowflake: models/information_mart/fact_transaction.sql #}
+{# This is an excerpt: replace the line with three dots with the other columns of customer_transaction. #}
 {% set window_start %}
   TO_NUMBER(TO_CHAR(DATEADD(day, -{{ var('fact_txn_window_days', 35) }},
                             CURRENT_DATE()), 'YYYYMMDD'))
@@ -10,6 +12,7 @@
     on_schema_change       = 'fail',
     cluster_by             = ['date_id', 'transaction_type'],
     snowflake_warehouse    = 'WH_INFOMART_LOAD_M',
+    query_tag              = 'dbt_fact_transaction',
     incremental_predicates = ["DBT_INTERNAL_DEST.date_id >= " ~ window_start]
 ) }}
 

@@ -1,6 +1,7 @@
-SELECT warehouse_size,
-       partitions_scanned,
-       partitions_total,
+-- Size, duration, and estimated credits of each fact_transaction MERGE. Dialect: Snowflake SQL.
+-- To run it on your own account, replace the database and the query tag.
+SELECT CAST(start_time AS DATE) AS run_date,
+       warehouse_size,
        ROUND(rows_inserted, 0) AS rows_inserted,
        ROUND(rows_updated, 0) AS rows_updated,
        ROUND(bytes_scanned / POWER(1024, 3), 1)   AS gb_scanned,

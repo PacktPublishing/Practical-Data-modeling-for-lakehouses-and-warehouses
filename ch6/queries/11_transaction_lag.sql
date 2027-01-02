@@ -1,3 +1,5 @@
+-- How many days after its value date a transaction still changes. Dialect: Databricks SQL.
+-- It reads the last 30 days of load_dts, so the sample data of December 2026 may be too old for it.
 SELECT CASE WHEN lag_days <= 3   THEN '0-3 days'
             WHEN lag_days <= 35  THEN '4-35 days'
             WHEN lag_days <= 120 THEN '36-120 days'

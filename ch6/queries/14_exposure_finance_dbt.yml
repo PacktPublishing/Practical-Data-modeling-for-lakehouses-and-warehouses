@@ -1,0 +1,16 @@
+# A consumer of fact_transaction, declared in the dbt project
+exposures:
+  - name: finance_month_end_revenue
+    type: dashboard
+    maturity: high
+    owner:
+      name: Finance Reporting
+      email: finance-reporting@omnifin.com
+    depends_on:
+      - ref('fact_transaction')
+    config:
+      meta:
+        load_mode: full_refresh
+        materialization: materialized view on (product_id, transaction_status)
+        freshness: daily, before 07:00
+        cost_owner: finance

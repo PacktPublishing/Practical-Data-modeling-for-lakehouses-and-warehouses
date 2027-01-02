@@ -1,3 +1,7 @@
+# Databricks notebook source
+# What each nightly rebuild of customer_transaction wrote. Run it in a Databricks notebook, after 00_generate_sample_data.py.
+# Expected result with the sample data: 30 versions of CREATE OR REPLACE TABLE AS SELECT.
+# The sample data is 1,000 times smaller than in the book: multiply rows_written and tb_written by 1,000 to compare.
 from delta.tables import DeltaTable
 from pyspark.sql import functions as F
 

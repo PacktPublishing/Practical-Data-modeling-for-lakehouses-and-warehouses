@@ -1,3 +1,5 @@
+-- Day 1: who reads the payload of customer_transaction, and which fields. Dialect: Databricks SQL.
+-- Both queries read what ran on your own workspace, so they can return no rows.
 SELECT DISTINCT target_table_full_name, source_column_name
 FROM system.access.column_lineage
 WHERE source_table_full_name = 'omnifin.business_vault.customer_transaction'

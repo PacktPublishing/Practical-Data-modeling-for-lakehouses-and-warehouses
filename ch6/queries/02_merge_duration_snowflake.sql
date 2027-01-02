@@ -1,3 +1,5 @@
+-- Duration of the fact_transaction MERGE of the last day. Dialect: Snowflake SQL.
+-- To run it on your own account, replace the database, the warehouse, and the query tag.
 SELECT start_time,
        ROUND(total_elapsed_time / 60000, 1)                            AS total_minutes,
        ROUND(execution_time / 60000, 1)                                AS execution_minutes,
@@ -7,5 +9,5 @@ FROM TABLE(omnifin.information_schema.QUERY_HISTORY_BY_WAREHOUSE(
        END_TIME_RANGE_START => DATEADD(day, -1, CURRENT_TIMESTAMP()),
        RESULT_LIMIT         => 1000))
 WHERE query_tag = 'dbt_fact_transaction'
-	AND query_type = 'MERGE'
+  AND query_type = 'MERGE'
 ORDER BY start_time;
